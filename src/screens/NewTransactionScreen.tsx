@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { DateField } from '../components/DateField';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,6 +12,7 @@ import { CurrentLocation } from '../components/CurrentLocation';
 import { ReceiptCapture } from '../components/ReceiptCapture';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { theme } from '../constants/theme';
+import { friendlyError } from '../services/errors';
 import { restoreSession, type Session } from '../services/auth';
 import {
   createTransaction,
@@ -33,7 +34,7 @@ function today() {
 function isValidDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return !Number.isNaN(parsed.getTime()) && parsed.getFullYear() === Number(value.slice(0, 4)) && parsed.getMonth() + 1 === Number(value.slice(5, 7)) && parsed.getDate() === Number(value.slice(8, 10));
 }
 
 export default function NewTransactionScreen() {
@@ -50,7 +51,6 @@ export default function NewTransactionScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [showDatePicker, setShowDatePicker] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -70,7 +70,7 @@ export default function NewTransactionScreen() {
         setAccounts(accountData);
         setCategories(categoryData);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Não foi possível carregar contas e categorias.');
+        if (active) setError(friendlyError(err, 'Não foi possível carregar contas e categorias.'));
       } finally {
         if (active) setLoadingOptions(false);
       }
@@ -130,7 +130,7 @@ export default function NewTransactionScreen() {
       setDate(today());
       setSuccess(`${movement} cadastrada com sucesso e sincronizada com o Financely Web.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível salvar o lançamento.');
+      setError(friendlyError(err, 'Não foi possível salvar o lançamento.'));
     } finally {
       setSaving(false);
     }
@@ -171,38 +171,7 @@ export default function NewTransactionScreen() {
           />
         </View>
 
-        <View style={styles.field}>
-          <Text style={styles.label}>Data</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Selecionar data"
-            style={[styles.input, styles.dateInput]}
-            onPress={() => setShowDatePicker(!showDatePicker)}
-          >
-            <Text style={styles.dateText}>
-              {date.split('-').reverse().join('/')}
-            </Text>
-            <Text style={styles.calendarIcon}>📅</Text>
-          </Pressable>
-
-          {showDatePicker && (
-            <DateTimePicker
-              value={new Date(`${date}T12:00:00`)}
-              mode="date"
-              display="compact"
-              locale="pt-BR"
-              onChange={(_, selectedDate) => {
-                if (selectedDate) {
-                  const year = selectedDate.getFullYear();
-                  const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
-                  const day = String(selectedDate.getDate()).padStart(2, '0');
-                  setDate(`${year}-${month}-${day}`);
-                }
-                setShowDatePicker(false);
-              }}
-            />
-          )}
-        </View>
+        <DateField label="Data" value={date} onChange={setDate} disabled={saving} />
 
         <View style={styles.field}>
           <Text style={styles.label}>Descrição</Text>
@@ -328,14 +297,6 @@ const styles = StyleSheet.create({
     color: theme.text,
     fontSize: 15,
   },
-  dateInput: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 0,
-  },
-  dateText: { color: theme.text, fontSize: 15 },
-  calendarIcon: { fontSize: 20 },
   descriptionInput: { minHeight: 76, paddingTop: 13, textAlignVertical: 'top' },
   loadingBox: { alignItems: 'center', gap: 8, paddingVertical: 8 },
   helper: { color: theme.muted, fontSize: 12, lineHeight: 18 },
