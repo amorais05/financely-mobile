@@ -36,10 +36,13 @@ export async function fetchCategories(session: Session): Promise<FinancialCatego
     headers: headers(session),
   }));
   if (!Array.isArray(data)) throw new Error('O servidor não retornou uma lista válida de categorias.');
+  if (data.some((item: any) => item.id_usuario !== null && (!Number.isSafeInteger(Number(item.id_usuario)) || Number(item.id_usuario) <= 0))) {
+    throw new Error('O servidor retornou categorias sem identificação válida do proprietário. Atualize a lista ou contate o suporte.');
+  }
   return data.map((item: any) => ({
     id_categoria: Number(item.id_categoria),
     nome_categoria: String(item.nome_categoria || ''),
-    id_usuario: item.id_usuario == null ? null : Number(item.id_usuario),
+    id_usuario: item.id_usuario === null ? null : Number(item.id_usuario),
   }));
 }
 
@@ -53,7 +56,7 @@ export async function createCategory(session: Session, name: string): Promise<vo
 // A UI só deve chamar edição/exclusão para categorias personalizadas do usuário.
 // O backend atual ainda precisa validar ownership nos endpoints mutáveis.
 export async function updateCategory(session: Session, category: FinancialCategory, name: string): Promise<void> {
-  if (category.id_usuario !== session.id_usuario) throw new Error('Categorias padrão não podem ser editadas.');
+  if (category.id_usuario !== Number(session.id_usuario)) throw new Error('Categorias padrão não podem ser editadas.');
   await checked(await fetch(`${API_BASE_URL}/editar-categoria/${category.id_categoria}`, {
     method: 'PUT', headers: headers(session, true),
     body: JSON.stringify({ nome_categoria: name.trim() }),
@@ -61,7 +64,7 @@ export async function updateCategory(session: Session, category: FinancialCatego
 }
 
 export async function deleteCategory(session: Session, category: FinancialCategory): Promise<void> {
-  if (category.id_usuario !== session.id_usuario) throw new Error('Categorias padrão não podem ser excluídas.');
+  if (category.id_usuario !== Number(session.id_usuario)) throw new Error('Categorias padrão não podem ser excluídas.');
   await checked(await fetch(`${API_BASE_URL}/excluir-categoria/${category.id_categoria}`, {
     method: 'DELETE', headers: headers(session),
   }));
