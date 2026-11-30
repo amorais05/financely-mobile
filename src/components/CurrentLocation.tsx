@@ -3,14 +3,12 @@ import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { theme } from '../constants/theme';
 import { getCurrentLocation, NativeResourceError, type CurrentLocation as CurrentLocationData } from '../services/nativeResources';
 
-export function CurrentLocation({ onChange }: { onChange?: (location: CurrentLocationData | null) => void }) {
-  const [location, setLocation] = useState<CurrentLocationData | null>(null);
+export function CurrentLocation({ value: location, onChange, disabled = false }: { value: CurrentLocationData | null; onChange: (location: CurrentLocationData | null) => void; disabled?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   function updateLocation(next: CurrentLocationData | null) {
-    setLocation(next);
-    onChange?.(next);
+    onChange(next);
   }
 
   async function handleLocation() {
@@ -66,7 +64,7 @@ export function CurrentLocation({ onChange }: { onChange?: (location: CurrentLoc
       ) : null}
 
       <View style={styles.actionsRow}>
-        <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={handleLocation} disabled={loading}>
+        <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={handleLocation} disabled={loading || disabled}>
           <Text style={styles.primaryButtonText}>
             {loading ? 'Obtendo localização...' : location ? 'Atualizar localização' : 'Usar localização atual'}
           </Text>
@@ -75,6 +73,7 @@ export function CurrentLocation({ onChange }: { onChange?: (location: CurrentLoc
           <Pressable
             accessibilityRole="button"
             style={styles.removeButton}
+            disabled={disabled || loading}
             onPress={() => {
               updateLocation(null);
               setFeedback('Localização removida do lançamento.');
