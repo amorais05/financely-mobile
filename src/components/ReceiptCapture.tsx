@@ -3,14 +3,12 @@ import { Alert, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-
 import { theme } from '../constants/theme';
 import { captureReceipt, NativeResourceError, type CapturedReceipt } from '../services/nativeResources';
 
-export function ReceiptCapture({ onChange }: { onChange?: (receipt: CapturedReceipt | null) => void }) {
-  const [receipt, setReceipt] = useState<CapturedReceipt | null>(null);
+export function ReceiptCapture({ value: receipt, onChange, disabled = false }: { value: CapturedReceipt | null; onChange: (receipt: CapturedReceipt | null) => void; disabled?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   function updateReceipt(next: CapturedReceipt | null) {
-    setReceipt(next);
-    onChange?.(next);
+    onChange(next);
   }
 
   async function handleCapture() {
@@ -58,12 +56,13 @@ export function ReceiptCapture({ onChange }: { onChange?: (receipt: CapturedRece
           <Image source={{ uri: receipt.uri }} style={styles.preview} resizeMode="contain" />
           <Text style={styles.previewLabel}>Prévia do comprovante</Text>
           <View style={styles.actionsRow}>
-            <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={handleCapture} disabled={loading}>
+            <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={handleCapture} disabled={loading || disabled}>
               <Text style={styles.secondaryButtonText}>{loading ? 'Abrindo...' : 'Tirar outra foto'}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               style={styles.removeButton}
+            disabled={disabled || loading}
               onPress={() => {
                 updateReceipt(null);
                 setFeedback('Comprovante removido.');
@@ -74,7 +73,7 @@ export function ReceiptCapture({ onChange }: { onChange?: (receipt: CapturedRece
           </View>
         </View>
       ) : (
-        <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={handleCapture} disabled={loading}>
+        <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={handleCapture} disabled={loading || disabled}>
           <Text style={styles.primaryButtonText}>{loading ? 'Abrindo câmera...' : 'Fotografar comprovante'}</Text>
         </Pressable>
       )}
