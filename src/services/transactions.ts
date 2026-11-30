@@ -58,7 +58,7 @@ export async function listCategories(session: Session): Promise<CategoryOption[]
   return data as CategoryOption[];
 }
 
-export async function createTransaction(session: Session, input: NewTransactionInput): Promise<void> {
+export async function createTransaction(session: Session, input: NewTransactionInput): Promise<number> {
   const absoluteValue = Math.abs(input.value);
   const signedValue = input.movement === 'Saída' ? -absoluteValue : absoluteValue;
 
@@ -76,5 +76,8 @@ export async function createTransaction(session: Session, input: NewTransactionI
     }),
   });
 
-  await parseResponse(response);
+  const saved = await parseResponse<{ id_transacao?: number | string }>(response);
+  // O financeiro já foi gravado mesmo se o servidor não devolver um ID utilizável.
+  const id = Number(saved?.id_transacao);
+  return Number.isSafeInteger(id) && id > 0 ? id : 0;
 }

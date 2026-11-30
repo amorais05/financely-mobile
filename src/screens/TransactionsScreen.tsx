@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DateField } from '../components/DateField';
+import { TransactionResources } from '../components/TransactionResources';
+import { emptyResources, loadResources, saveResources, deleteResources } from '../services/transactionResources';
 import { theme } from '../constants/theme';
 import { friendlyError } from '../services/errors';
 import { restoreSession, type Session } from '../services/auth';
@@ -39,6 +41,9 @@ export default function TransactionsScreen({ focusTransactionId, onFocusHandled 
   const [form, setForm] = useState<TransactionUpdate>({ descricao: '', valor: 0, data_transacao: '', id_conta: 0, id_categoria: 0, tipo_movimento: 'Saída' });
   const [editValue, setEditValue] = useState('');
   const [saving, setSaving] = useState(false);
+  const [resources, setResources] = useState(emptyResources);
+  const [resourceLoading, setResourceLoading] = useState(false);
+  const [resourceError, setResourceError] = useState('');
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -69,6 +74,9 @@ export default function TransactionsScreen({ focusTransactionId, onFocusHandled 
   const outgoing = filtered.reduce((sum, t) => sum + Math.abs(Math.min(0, Number(t.valor) || 0)), 0);
 
   const beginEdit = useCallback((t: HistoryTransaction) => {
+    setResourceLoading(true);
+    setResourceError('');
+    setResources(emptyResources());
     setEditing(Number(t.id_transacao));
     setForm({ descricao: t.descricao || '', valor: Math.abs(Number(t.valor)), data_transacao: iso(t.data_transacao), id_conta: Number(t.id_conta) || 0, id_categoria: Number(t.id_categoria) || 0, tipo_movimento: Number(t.valor) < 0 ? 'Saída' : 'Entrada' });
     setEditValue(String(Math.abs(Number(t.valor))).replace('.', ','));
@@ -80,14 +88,30 @@ export default function TransactionsScreen({ focusTransactionId, onFocusHandled 
     else Alert.alert('Lançamento não encontrado', 'Atualize o calendário e tente novamente.');
     onFocusHandled?.();
   }, [focusTransactionId, loading, error, items, beginEdit, onFocusHandled]);
+  useEffect(() => {
+    if (!session || editing === null) return;
+    let active = true;
+    setResourceLoading(true);
+    setResourceError('');
+    loadResources(Number(session.id_usuario), editing)
+      .then(value => { if (active) setResources(value); })
+      .catch(() => { if (active) setResourceError('Não foi possível carregar os recursos locais. Cancele e tente editar novamente.'); })
+      .finally(() => { if (active) setResourceLoading(false); });
+    return () => { active = false; };
+  }, [session, editing]);
   const save = async () => {
-    if (!session || editing === null || saving) return;
+    if (!session || editing === null || saving || resourceLoading || resourceError) return;
     const amount = toNumber(editValue);
     if (!form.descricao.trim() || !Number.isFinite(amount) || amount <= 0 || !validDate(form.data_transacao) || !form.id_conta || !form.id_categoria) {
       Alert.alert('Confira os dados', 'Preencha descrição, valor positivo, data, conta e categoria.'); return;
     }
     setSaving(true);
-    try { await updateTransaction(session, editing, { ...form, valor: amount }); setEditing(null); await reload(); Alert.alert('Tudo certo!', 'Lançamento atualizado no Financely.'); }
+    try {
+      await updateTransaction(session, editing, { ...form, valor: amount });
+      try { await saveResources(Number(session.id_usuario), editing, resources); }
+      catch { Alert.alert('Financeiro atualizado', 'Não foi possível salvar os recursos locais. Você pode tentar salvar novamente neste mesmo lançamento.'); return; }
+      setEditing(null); await reload(); Alert.alert('Tudo certo!', 'Lançamento atualizado no Financely.');
+    }
     catch (e) { Alert.alert('Erro ao salvar', friendlyError(e, 'Tente novamente.')); }
     finally { setSaving(false); }
   };
@@ -96,7 +120,13 @@ export default function TransactionsScreen({ focusTransactionId, onFocusHandled 
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Excluir', style: 'destructive', onPress: async () => {
         if (!session) return;
-        try { await deleteTransaction(session, Number(t.id_transacao)); await reload(); }
+        try {
+          const id = Number(t.id_transacao);
+          await deleteTransaction(session, id);
+          try { await deleteResources(Number(session.id_usuario), id); }
+          catch { Alert.alert('Lançamento excluído', 'Não foi possível remover todos os recursos locais deste lançamento.'); }
+          await reload();
+        }
         catch (e) { Alert.alert('Erro ao excluir', friendlyError(e, 'Tente novamente.')); }
       } },
     ]);
@@ -148,7 +178,8 @@ export default function TransactionsScreen({ focusTransactionId, onFocusHandled 
       <DateField label="Data" value={form.data_transacao} onChange={date => setForm(current => ({ ...current, data_transacao: date }))} disabled={saving} />
       <Text style={styles.label}>Conta</Text><Choices items={accounts.map(a => ({ id: Number(a.id_conta), label: a.nome_conta }))} value={form.id_conta} onChange={id => setForm(f => ({ ...f, id_conta: id || 0 }))} />
       <Text style={styles.label}>Categoria</Text><Choices items={categories.map(c => ({ id: Number(c.id_categoria), label: c.nome_categoria }))} value={form.id_categoria} onChange={id => setForm(f => ({ ...f, id_categoria: id || 0 }))} />
-      <View style={styles.actions}><Pressable style={styles.saveButton} onPress={() => void save()} disabled={saving}><Text style={styles.saveText}>{saving ? 'Salvando...' : 'Salvar alterações'}</Text></Pressable><Pressable disabled={saving} onPress={() => setEditing(null)}><Text style={styles.link}>Cancelar</Text></Pressable></View>
+      {resourceLoading ? <ActivityIndicator color={theme.primary} /> : resourceError ? <Text style={styles.error}>{resourceError}</Text> : <TransactionResources value={resources} onChange={setResources} disabled={saving} />}
+      <View style={styles.actions}><Pressable style={styles.saveButton} onPress={() => void save()} disabled={saving || resourceLoading || !!resourceError}><Text style={styles.saveText}>{saving ? 'Salvando...' : 'Salvar alterações'}</Text></Pressable><Pressable disabled={saving} onPress={() => setEditing(null)}><Text style={styles.link}>Cancelar</Text></Pressable></View>
     </View>}
     <Text style={styles.footer}>Puxe para baixo para atualizar. As alterações são salvas no mesmo backend do Web.</Text>
   </ScrollView>;

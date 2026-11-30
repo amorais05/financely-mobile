@@ -52,7 +52,7 @@ export default function CategoriesScreen() {
   }
 
   function confirmDelete(item: FinancialCategory) {
-    if (!session || item.id_usuario !== session.id_usuario) return;
+    if (!session || item.id_usuario !== Number(session.id_usuario)) return;
     Alert.alert('Excluir categoria?', `Deseja excluir “${item.nome_categoria}”? Esta ação não pode ser desfeita.`, [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Excluir', style: 'destructive', onPress: () => {
@@ -65,8 +65,8 @@ export default function CategoriesScreen() {
     ]);
   }
 
-  const standard = items.filter(c => c.id_usuario == null);
-  const personal = session ? items.filter(c => c.id_usuario === session.id_usuario) : [];
+  const standard = items.filter(c => c.id_usuario === null);
+  const personal = session ? items.filter(c => c.id_usuario === Number(session.id_usuario)) : [];
   return <ScreenLayout title="Categorias" description="Organize suas movimentações e sincronize as alterações com o Financely Web.">
     <View style={styles.stack}>
       <Pressable accessibilityRole="button" onPress={() => { if (open) closeForm(); else { setEditing(null); setName(''); setOpen(true); } }} style={styles.primary}>
