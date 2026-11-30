@@ -8,8 +8,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { CurrentLocation } from '../components/CurrentLocation';
-import { ReceiptCapture } from '../components/ReceiptCapture';
+import { TransactionResources } from '../components/TransactionResources';
+import { emptyResources, hasResources, saveResources } from '../services/transactionResources';
 import { ScreenLayout } from '../components/ScreenLayout';
 import { theme } from '../constants/theme';
 import { friendlyError } from '../services/errors';
@@ -49,6 +49,7 @@ export default function NewTransactionScreen() {
   const [accountId, setAccountId] = useState<number | null>(null);
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [resources, setResources] = useState(emptyResources);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -115,7 +116,7 @@ export default function NewTransactionScreen() {
 
     setSaving(true);
     try {
-      await createTransaction(session, {
+      const transactionId = await createTransaction(session, {
         description,
         value: numericValue,
         date,
@@ -123,12 +124,23 @@ export default function NewTransactionScreen() {
         accountId,
         categoryId,
       });
+      let resourceError = '';
+      if (hasResources(resources)) {
+        try {
+          if (!transactionId) throw new Error('ID do lançamento não retornado.');
+          await saveResources(Number(session.id_usuario), transactionId, resources);
+        } catch {
+          resourceError = 'O lançamento financeiro foi salvo, mas os recursos opcionais não foram armazenados. Abra o Histórico e edite esse lançamento; não cadastre novamente.';
+        }
+      }
+      setResources(emptyResources());
       setValue('');
       setDescription('');
       setAccountId(null);
       setCategoryId(null);
       setDate(today());
       setSuccess(`${movement} cadastrada com sucesso e sincronizada com o Financely Web.`);
+      if (resourceError) setError(resourceError);
     } catch (err) {
       setError(friendlyError(err, 'Não foi possível salvar o lançamento.'));
     } finally {
@@ -239,6 +251,8 @@ export default function NewTransactionScreen() {
           </>
         )}
 
+        <TransactionResources value={resources} onChange={setResources} disabled={saving} />
+
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {success ? <Text style={styles.success}>{success}</Text> : null}
 
@@ -255,14 +269,7 @@ export default function NewTransactionScreen() {
           {saving ? <ActivityIndicator color={theme.white} /> : <Text style={styles.saveButtonText}>Salvar lançamento</Text>}
         </Pressable>
 
-        <View style={styles.divider} />
-        <Text style={styles.sectionTitle}>Recursos opcionais</Text>
-        <Text style={styles.helper}>Você também pode registrar um comprovante e consultar sua localização atual.</Text>
 
-        <View style={styles.resources}>
-          <ReceiptCapture />
-          <CurrentLocation />
-        </View>
       </View>
     </ScreenLayout>
   );
